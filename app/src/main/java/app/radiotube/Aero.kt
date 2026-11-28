@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -277,7 +281,7 @@ fun AeroChip(text: String, selected: Boolean, onClick: () -> Unit, onLongClick: 
     }
 }
 
-enum class Glyph { Play, Pause, Next, Previous, Plus, Repeat, RepeatOne, Shuffle, Close, Download }
+enum class Glyph { Play, Pause, Next, Previous, Plus, Repeat, RepeatOne, Shuffle, Close, Download, Search }
 
 @Composable
 fun GlyphIcon(glyph: Glyph, size: Dp, color: Color = Color.White) {
@@ -313,6 +317,13 @@ fun GlyphIcon(glyph: Glyph, size: Dp, color: Color = Color.White) {
                 drawLine(color, Offset(s * 0.27f, s * 0.38f), Offset(s * 0.5f, s * 0.62f), w, StrokeCap.Round)
                 drawLine(color, Offset(s * 0.73f, s * 0.38f), Offset(s * 0.5f, s * 0.62f), w, StrokeCap.Round)
                 drawLine(color, Offset(s * 0.16f, s * 0.88f), Offset(s * 0.84f, s * 0.88f), w, StrokeCap.Round)
+            }
+            Glyph.Search -> {
+                val r = s * 0.27f
+                val c = Offset(s * 0.42f, s * 0.42f)
+                drawCircle(color, r, c, style = stroke)
+                val d = r * 0.7071f
+                drawLine(color, Offset(c.x + d, c.y + d), Offset(s * 0.86f, s * 0.86f), s * 0.15f, StrokeCap.Round)
             }
             Glyph.Close -> {
                 drawLine(color, Offset(s * 0.2f, s * 0.2f), Offset(s * 0.8f, s * 0.8f), s * 0.14f, StrokeCap.Round)
@@ -420,7 +431,11 @@ fun Equalizer(active: Boolean, modifier: Modifier = Modifier, color: Color = Col
 }
 
 @Composable
-fun AeroField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, singleLine: Boolean = true) {
+fun AeroField(
+    value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, singleLine: Boolean = true,
+    focusRequester: FocusRequester? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default, keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier
@@ -434,7 +449,8 @@ fun AeroField(value: String, onValueChange: (String) -> Unit, placeholder: Strin
         BasicTextField(
             value = value, onValueChange = onValueChange, singleLine = singleLine, maxLines = if (singleLine) 1 else 4,
             textStyle = TextStyle(color = Aero.Navy, fontSize = 15.sp), cursorBrush = SolidColor(Aero.Navy),
-            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+            modifier = Modifier.fillMaxWidth().then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
         )
     }
 }
