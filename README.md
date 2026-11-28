@@ -96,6 +96,10 @@ sdk.dir=/ruta/a/Android/Sdk
 > la clave del proyecto, así que no se pueden instalar uno encima del otro sin
 > desinstalar antes.
 
+> [!IMPORTANT]
+> Desde la 1.1 los APK de *Releases* van firmados con una clave nueva. Si tienes la 1.0,
+> desinstálala antes de instalar la 1.1 (se pierde la biblioteca guardada en el móvil).
+
 La primera vez que se abre, la app actualiza yt-dlp; tarda unos segundos y después
 lo comprueba sola cada 12 horas.
 
