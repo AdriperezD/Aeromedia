@@ -26,6 +26,7 @@ y reproduce el audio en segundo plano.
 |---|---|
 | **Guardar enlaces** | Pega un enlace con el botón verde `+`, o en YouTube pulsa **Compartir → Aeromedia**. Valen vídeos, Shorts y directos. |
 | **Solo audio** | Se descarga y se decodifica únicamente el sonido. Sigue sonando con la pantalla apagada y se controla desde la notificación. |
+| **Buscador** | La lupa junto a *Mi biblioteca* filtra las pistas por nombre o artista mientras escribes, sin importar mayúsculas ni tildes. |
 | **Playlists** | Crea tus propias listas y mete o saca pistas de ellas. Al reproducir desde una lista, la cola es solo esa lista. |
 | **Importar de YouTube** | Comparte o pega el enlace de una playlist y se guarda entera como lista (hasta 300 vídeos). Más tarde puede traer lo nuevo. |
 | **Descargas** | Guarda el audio en el móvil, pista a pista o una lista completa, para oírlo sin conexión. |
@@ -44,6 +45,12 @@ y reproduce el audio en segundo plano.
 
 - Toca una pista. Cada pista empieza siempre desde el principio.
 - Toca la pista que está sonando para pausarla o reanudarla.
+
+**Buscar**
+
+- Toca la lupa junto a *Mi biblioteca* y escribe parte del nombre: «cancion» encuentra «Canción».
+- Busca dentro de la lista que tengas abierta (o en **Todas**). Al tocar un resultado suena dentro de esa lista, con sus anteriores y siguientes.
+- La **X** cierra el buscador y vuelve a mostrar todo.
 
 **Listas**
 
