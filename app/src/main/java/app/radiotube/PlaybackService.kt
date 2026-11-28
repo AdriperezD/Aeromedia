@@ -31,6 +31,7 @@ class PlaybackService : MediaSessionService() {
     private val scope = MainScope()
     private val retries = HashMap<String, Int>()
     private lateinit var focus: FocusKeeper
+    private lateinit var noisy: NoisyGuard
 
     override fun onCreate() {
         super.onCreate()
@@ -59,7 +60,8 @@ class PlaybackService : MediaSessionService() {
                 // FocusKeeper does it instead, so that notifications never stop the music.
                 /* handleAudioFocus = */ false,
             )
-            .setHandleAudioBecomingNoisy(true)
+            // NoisyGuard does it instead, so that earbuds that only blink in and out do not pause the music.
+            .setHandleAudioBecomingNoisy(false)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         // Sound only: when a stream carries video (live HLS), never decode it.
@@ -68,6 +70,7 @@ class PlaybackService : MediaSessionService() {
             .build()
         player.addListener(listener)
         focus = FocusKeeper(this, player)
+        noisy = NoisyGuard(this, player)
 
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
@@ -84,6 +87,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         scope.cancel()
         focus.release()
+        noisy.release()
         session?.release()
         session = null
         player.release()
