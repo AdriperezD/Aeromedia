@@ -30,6 +30,7 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private val scope = MainScope()
     private val retries = HashMap<String, Int>()
+    private lateinit var focus: FocusKeeper
 
     override fun onCreate() {
         super.onCreate()
@@ -55,7 +56,8 @@ class PlaybackService : MediaSessionService() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(resolving))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
-                /* handleAudioFocus = */ true,
+                // FocusKeeper does it instead, so that notifications never stop the music.
+                /* handleAudioFocus = */ false,
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -65,6 +67,7 @@ class PlaybackService : MediaSessionService() {
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
             .build()
         player.addListener(listener)
+        focus = FocusKeeper(this, player)
 
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
@@ -80,6 +83,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         scope.cancel()
+        focus.release()
         session?.release()
         session = null
         player.release()
