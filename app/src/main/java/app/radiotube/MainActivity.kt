@@ -26,9 +26,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,7 +80,10 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import coil.compose.AsyncImage
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.text.Normalizer
 
@@ -296,6 +298,9 @@ private fun clock(ms: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
+/** A search sent to YouTube: still running while both [results] and [error] are null. */
+private data class WebSearch(val query: String, val results: List<Track>? = null, val error: String? = null)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RadioTubeScreen(ui: PlayerUi) {
@@ -314,11 +319,34 @@ fun RadioTubeScreen(ui: PlayerUi) {
     var editingListId by remember { mutableStateOf<String?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var web by remember { mutableStateOf<WebSearch?>(null) }
+    val scope = rememberCoroutineScope()
 
     val selected = playlists.firstOrNull { it.id == selectedId }
     val shown = if (selected == null) tracks else selected.trackIds.mapNotNull { id -> tracks.firstOrNull { it.id == id } }
     // The search narrows what is on screen; the list itself (queue, downloads) stays whole.
     val results = remember(shown, query) { searchTracks(shown, query) }
+
+    fun searchYouTube() {
+        val q = query.trim()
+        if (q.isEmpty() || (web?.query == q && web?.error == null)) return
+        web = WebSearch(q)
+        scope.launch {
+            val found = withContext(Dispatchers.IO) { runCatching { Yt.search(q) } }
+            // A newer search (or closing the search) wins over this one.
+            if (web?.query != q) return@launch
+            web = found.fold(
+                { WebSearch(q, results = it) },
+                { WebSearch(q, error = it.message ?: "No se pudo buscar en YouTube.") },
+            )
+        }
+    }
+
+    fun closeSearch() {
+        searching = false
+        query = ""
+        web = null
+    }
 
     LaunchedEffect(ui.controller) {
         while (true) {
@@ -339,8 +367,8 @@ fun RadioTubeScreen(ui: PlayerUi) {
         Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 Header(status ?: if (downloads.isEmpty()) null else "Descargando · quedan ${downloads.size}")
-                // While typing a search the player steps aside so the results fit above the keyboard.
-                if (!(searching && WindowInsets.isImeVisible)) {
+                // While searching the player steps aside so the results have room; the playing row still shows it.
+                if (!searching) {
                     NowPlaying(ui, tracks.firstOrNull { it.id == ui.currentId }, error, hasTracks = tracks.isNotEmpty())
                 }
                 Row(Modifier.padding(top = 16.dp, bottom = 8.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -348,20 +376,17 @@ fun RadioTubeScreen(ui: PlayerUi) {
                         "Mi biblioteca", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light,
                         style = TextStyle(shadow = Aero.TitleShadow), modifier = Modifier.weight(1f),
                     )
-                    if (tracks.isNotEmpty()) {
-                        Orb(34.dp, if (searching) OrbGreen else OrbGlass, onClick = {
-                            searching = !searching
-                            if (!searching) query = ""
-                        }) { GlyphIcon(Glyph.Search, 16.dp, if (searching) Color.White else Aero.Navy) }
-                        Spacer(Modifier.width(8.dp))
-                    }
+                    Orb(34.dp, if (searching) OrbGreen else OrbGlass, onClick = {
+                        if (searching) closeSearch() else searching = true
+                    }) { GlyphIcon(Glyph.Search, 16.dp, if (searching) Color.White else Aero.Navy) }
+                    Spacer(Modifier.width(8.dp))
                     if (shown.isNotEmpty()) {
                         Orb(34.dp, OrbGlass, onClick = { downloading = true }) { GlyphIcon(Glyph.Download, 15.dp, Aero.Navy) }
                         Spacer(Modifier.width(10.dp))
                         Text(if (query.isBlank()) "${shown.size}" else "${results.size}/${shown.size}", color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, style = TextStyle(shadow = Aero.TitleShadow))
                     }
                 }
-                if (searching) SearchBar(query, onChange = { query = it }, onClose = { searching = false; query = "" })
+                if (searching) SearchBar(query, onChange = { query = it }, onSearch = ::searchYouTube, onClose = ::closeSearch)
             }
             // Lists: tap to open one, hold to rename or delete it.
             LazyRow(
@@ -380,6 +405,54 @@ fun RadioTubeScreen(ui: PlayerUi) {
             }
             Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
                 when {
+                    searching && query.isNotBlank() -> LazyColumn(
+                        contentPadding = PaddingValues(bottom = 120.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(results, key = { it.id }) { track ->
+                            TrackRow(
+                                track = track,
+                                current = track.id == ui.currentId,
+                                playing = track.id == ui.currentId && ui.playing && !ui.buffering,
+                                download = downloads[track.id],
+                                onClick = { ui.play(track, selected?.id) },
+                                onLongClick = { editingId = track.id },
+                            )
+                        }
+                        if (results.isEmpty()) item(key = "none") {
+                            SectionNote("Nada ${if (selected == null) "en tu biblioteca" else "en «${selected.name}»"} coincide con «${query.trim()}».")
+                        }
+                        item(key = "web") {
+                            YouTubeHeader(
+                                query.trim(), web?.takeIf { it.query == query.trim() },
+                                into = selected?.name, onSearch = ::searchYouTube,
+                            )
+                        }
+                        val found = web?.takeIf { it.query == query.trim() }?.results.orEmpty()
+                        items(found, key = { "yt-" + it.id }) { hit ->
+                            val saved = tracks.firstOrNull { it.id == hit.id }
+                            val inList = selected == null || hit.id in selected.trackIds
+                            TrackRow(
+                                track = saved ?: hit,
+                                current = hit.id == ui.currentId,
+                                playing = hit.id == ui.currentId && ui.playing && !ui.buffering,
+                                download = downloads[hit.id],
+                                badge = when {
+                                    saved == null -> null
+                                    selected != null && inList -> "En «${selected.name}»"
+                                    else -> "En tu biblioteca"
+                                },
+                                onClick = {
+                                    // Playing a result saves it, into the open list when there is one.
+                                    if (Library.addFound(hit, selected?.id)) {
+                                        Bus.notice.value = if (selected == null) "Añadido a tu biblioteca" else "Añadido a «${selected.name}»"
+                                    }
+                                    ui.play(Library.get(hit.id) ?: hit, selected?.id)
+                                },
+                                onLongClick = { if (saved != null) editingId = hit.id },
+                            )
+                        }
+                    }
                     tracks.isEmpty() -> EmptyNote(
                         "Tu biblioteca está vacía",
                         "Pega un enlace con el botón verde, o en YouTube pulsa Compartir y elige Aeromedia.",
@@ -533,7 +606,10 @@ private fun Artwork(track: Track?, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TrackRow(track: Track, current: Boolean, playing: Boolean, download: Int?, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun TrackRow(
+    track: Track, current: Boolean, playing: Boolean, download: Int?, onClick: () -> Unit, onLongClick: () -> Unit,
+    badge: String? = null,
+) {
     val shape = RoundedCornerShape(20.dp)
     Row(
         Modifier
@@ -557,6 +633,7 @@ private fun TrackRow(track: Track, current: Boolean, playing: Boolean, download:
                     track.live -> add("En directo")
                     track.durationMs > 0 -> add(clock(track.durationMs))
                 }
+                if (badge != null) add(badge)
             }.joinToString(" · ").ifEmpty { "YouTube" }.let {
                 when (download) {
                     null -> it
@@ -597,19 +674,50 @@ fun searchTracks(tracks: List<Track>, query: String): List<Track> {
 }
 
 @Composable
-private fun SearchBar(query: String, onChange: (String) -> Unit, onClose: () -> Unit) {
+private fun SearchBar(query: String, onChange: (String) -> Unit, onSearch: () -> Unit, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     LaunchedEffect(Unit) { focus.requestFocus() }
     Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         AeroField(
-            query, onChange, "Buscar por nombre", modifier = Modifier.weight(1f), focusRequester = focus,
+            query, onChange, "Buscar aquí o en YouTube", modifier = Modifier.weight(1f), focusRequester = focus,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+            // The library filters as you type; the keyboard's search key goes on to YouTube.
+            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus(); onSearch() }),
         )
         Spacer(Modifier.width(10.dp))
         Orb(40.dp, OrbGlass, onClick = onClose) { GlyphIcon(Glyph.Close, 14.dp, Aero.Navy) }
     }
+}
+
+/** The «En YouTube» part of the search results: the button that sends the search, or how it went. */
+@Composable
+private fun YouTubeHeader(query: String, search: WebSearch?, into: String?, onSearch: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Text(
+            "En YouTube", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Light,
+            style = TextStyle(shadow = Aero.TitleShadow), modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+        )
+        when {
+            search == null -> AeroPill("Buscar «$query» en YouTube", OrbGreen, onClick = onSearch, modifier = Modifier.fillMaxWidth())
+            search.error != null -> {
+                SectionNote(search.error)
+                Spacer(Modifier.height(8.dp))
+                AeroPill("Reintentar", OrbGlass, onClick = onSearch, modifier = Modifier.fillMaxWidth())
+            }
+            search.results == null -> SectionNote("Buscando en YouTube…")
+            search.results.isEmpty() -> SectionNote("YouTube no ha encontrado nada para «$query».")
+            else -> SectionNote("Toca un resultado para guardarlo ${if (into == null) "en tu biblioteca" else "en «$into»"} y escucharlo.")
+        }
+    }
+}
+
+@Composable
+private fun SectionNote(text: String) {
+    Text(
+        text, color = Aero.Sub, fontSize = 13.sp, lineHeight = 18.sp,
+        modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+    )
 }
 
 @Composable
