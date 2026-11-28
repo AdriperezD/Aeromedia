@@ -27,6 +27,7 @@ y reproduce el audio en segundo plano.
 | **Guardar enlaces** | Pega un enlace con el botón verde `+`, o en YouTube pulsa **Compartir → Aeromedia**. Valen vídeos, Shorts y directos. |
 | **Solo audio** | Se descarga y se decodifica únicamente el sonido. Sigue sonando con la pantalla apagada y se controla desde la notificación. |
 | **Buscador** | La lupa junto a *Mi biblioteca* filtra las pistas por nombre o artista mientras escribes, sin importar mayúsculas ni tildes. |
+| **Buscar en YouTube** | Desde el mismo buscador, busca en YouTube sin salir de la app y guarda lo que encuentres con un toque. |
 | **Playlists** | Crea tus propias listas y mete o saca pistas de ellas. Al reproducir desde una lista, la cola es solo esa lista. |
 | **Importar de YouTube** | Comparte o pega el enlace de una playlist y se guarda entera como lista (hasta 300 vídeos). Más tarde puede traer lo nuevo. |
 | **Descargas** | Guarda el audio en el móvil, pista a pista o una lista completa, para oírlo sin conexión. |
@@ -50,6 +51,8 @@ y reproduce el audio en segundo plano.
 
 - Toca la lupa junto a *Mi biblioteca* y escribe parte del nombre: «cancion» encuentra «Canción».
 - Busca dentro de la lista que tengas abierta (o en **Todas**). Al tocar un resultado suena dentro de esa lista, con sus anteriores y siguientes.
+- Pulsa **Buscar en YouTube** (o la tecla de buscar del teclado) para ver también resultados de YouTube.
+  Al tocar uno se guarda en tu biblioteca, o en la lista que tengas abierta, y empieza a sonar.
 - La **X** cierra el buscador y vuelve a mostrar todo.
 
 **Listas**
