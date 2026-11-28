@@ -163,20 +163,7 @@ object Yt {
                     )
                 )
                 val json = JSONObject(out.lineSequence().last { it.startsWith("{") })
-                val entries = json.optJSONArray("entries")
-                val found = ArrayList<Track>()
-                for (i in 0 until (entries?.length() ?: 0)) {
-                    val e = entries!!.optJSONObject(i) ?: continue
-                    val id = e.optString("id")
-                    val title = e.optString("title")
-                    // Deleted and private videos still appear in a playlist, as placeholders.
-                    if (id.length != 11 || title.isEmpty() || title.startsWith("[")) continue
-                    found += Track(
-                        id = id, title = title.take(160),
-                        artist = e.optString("channel").ifEmpty { e.optString("uploader") },
-                        durationMs = (e.optDouble("duration", 0.0) * 1000).toLong(),
-                    )
-                }
+                val found = entries(json)
                 if (found.isEmpty()) throw IOException("La lista está vacía o es privada.")
                 val title = name?.trim()?.takeIf { it.isNotEmpty() } ?: json.optString("title")
                 val total = Library.importPlaylist(listId, title, found)
@@ -188,6 +175,25 @@ object Yt {
                 status.value = null
             }
         }
+    }
+
+    /** The videos of a flat playlist, skipping placeholders for deleted and private ones. */
+    private fun entries(json: JSONObject): List<Track> {
+        val entries = json.optJSONArray("entries") ?: return emptyList()
+        val found = ArrayList<Track>()
+        for (i in 0 until entries.length()) {
+            val e = entries.optJSONObject(i) ?: continue
+            val id = e.optString("id")
+            val title = e.optString("title")
+            if (id.length != 11 || title.isEmpty() || title.startsWith("[")) continue
+            found += Track(
+                id = id, title = title.take(160),
+                artist = e.optString("channel").ifEmpty { e.optString("uploader") },
+                durationMs = (e.optDouble("duration", 0.0) * 1000).toLong(),
+                live = e.optString("live_status") == "is_live",
+            )
+        }
+        return found.distinctBy { it.id }
     }
 
     /** Blocking. [expectHls] is what the caller's media item was built for; a mismatch throws [HlsMismatch]. */
