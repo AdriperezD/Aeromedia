@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +39,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -55,11 +60,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -75,6 +83,7 @@ import coil.compose.AsyncImage
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.delay
 import org.json.JSONObject
+import java.text.Normalizer
 
 /** What the screen knows about the player, mirrored from the service's MediaSession. */
 class PlayerUi {
@@ -287,6 +296,7 @@ private fun clock(ms: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RadioTubeScreen(ui: PlayerUi) {
     val context = LocalContext.current
@@ -302,9 +312,13 @@ fun RadioTubeScreen(ui: PlayerUi) {
     var editingId by remember { mutableStateOf<String?>(null) }
     var creatingList by remember { mutableStateOf(false) }
     var editingListId by remember { mutableStateOf<String?>(null) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
 
     val selected = playlists.firstOrNull { it.id == selectedId }
     val shown = if (selected == null) tracks else selected.trackIds.mapNotNull { id -> tracks.firstOrNull { it.id == id } }
+    // The search narrows what is on screen; the list itself (queue, downloads) stays whole.
+    val results = remember(shown, query) { searchTracks(shown, query) }
 
     LaunchedEffect(ui.controller) {
         while (true) {
@@ -321,21 +335,33 @@ fun RadioTubeScreen(ui: PlayerUi) {
 
     Box(Modifier.fillMaxSize()) {
         AeroBackground()
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        // With edge-to-edge drawing the keyboard covers the screen instead of shrinking it, so make room by hand.
+        Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 Header(status ?: if (downloads.isEmpty()) null else "Descargando · quedan ${downloads.size}")
-                NowPlaying(ui, tracks.firstOrNull { it.id == ui.currentId }, error, hasTracks = tracks.isNotEmpty())
+                // While typing a search the player steps aside so the results fit above the keyboard.
+                if (!(searching && WindowInsets.isImeVisible)) {
+                    NowPlaying(ui, tracks.firstOrNull { it.id == ui.currentId }, error, hasTracks = tracks.isNotEmpty())
+                }
                 Row(Modifier.padding(top = 16.dp, bottom = 8.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "Mi biblioteca", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light,
                         style = TextStyle(shadow = Aero.TitleShadow), modifier = Modifier.weight(1f),
                     )
+                    if (tracks.isNotEmpty()) {
+                        Orb(34.dp, if (searching) OrbGreen else OrbGlass, onClick = {
+                            searching = !searching
+                            if (!searching) query = ""
+                        }) { GlyphIcon(Glyph.Search, 16.dp, if (searching) Color.White else Aero.Navy) }
+                        Spacer(Modifier.width(8.dp))
+                    }
                     if (shown.isNotEmpty()) {
                         Orb(34.dp, OrbGlass, onClick = { downloading = true }) { GlyphIcon(Glyph.Download, 15.dp, Aero.Navy) }
                         Spacer(Modifier.width(10.dp))
-                        Text("${shown.size}", color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, style = TextStyle(shadow = Aero.TitleShadow))
+                        Text(if (query.isBlank()) "${shown.size}" else "${results.size}/${shown.size}", color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, style = TextStyle(shadow = Aero.TitleShadow))
                     }
                 }
+                if (searching) SearchBar(query, onChange = { query = it }, onClose = { searching = false; query = "" })
             }
             // Lists: tap to open one, hold to rename or delete it.
             LazyRow(
@@ -362,11 +388,15 @@ fun RadioTubeScreen(ui: PlayerUi) {
                         "Esta lista está vacía",
                         "Mantén pulsada una pista en «Todas» para meterla aquí, o pega un enlace con el botón verde.",
                     )
+                    results.isEmpty() -> EmptyNote(
+                        "Sin resultados",
+                        "Ninguna pista ${if (selected == null) "de tu biblioteca" else "de «${selected.name}»"} coincide con «${query.trim()}».",
+                    )
                     else -> LazyColumn(
                         contentPadding = PaddingValues(bottom = 120.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(shown, key = { it.id }) { track ->
+                        items(results, key = { it.id }) { track ->
                             TrackRow(
                                 track = track,
                                 current = track.id == ui.currentId,
@@ -546,6 +576,39 @@ private fun TrackRow(track: Track, current: Boolean, playing: Boolean, download:
             Equalizer(active = playing)
             Spacer(Modifier.width(6.dp))
         }
+    }
+}
+
+/** Lowercase, without accents or extra spaces, so «cancion» finds «Canción». */
+private fun fold(text: String): String =
+    Normalizer.normalize(text, Normalizer.Form.NFD).replace(DIACRITICS, "").lowercase().replace(SPACES, " ").trim()
+
+private val DIACRITICS = Regex("\\p{Mn}+")
+private val SPACES = Regex("\\s+")
+
+/** The tracks whose title (or artist) holds every word of [query], in their original order. */
+fun searchTracks(tracks: List<Track>, query: String): List<Track> {
+    val words = fold(query).split(' ').filter { it.isNotEmpty() }
+    if (words.isEmpty()) return tracks
+    return tracks.filter { track ->
+        val haystack = fold(track.title + " " + track.artist)
+        words.all { it in haystack }
+    }
+}
+
+@Composable
+private fun SearchBar(query: String, onChange: (String) -> Unit, onClose: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        AeroField(
+            query, onChange, "Buscar por nombre", modifier = Modifier.weight(1f), focusRequester = focus,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        )
+        Spacer(Modifier.width(10.dp))
+        Orb(40.dp, OrbGlass, onClick = onClose) { GlyphIcon(Glyph.Close, 14.dp, Aero.Navy) }
     }
 }
 
