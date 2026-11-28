@@ -172,6 +172,18 @@ object Library {
         return added
     }
 
+    /**
+     * Saves a track found on YouTube with the details already known, into [playlistId] too when given.
+     * Returns true when it was not already there.
+     */
+    @Synchronized
+    fun addFound(track: Track, playlistId: String? = null): Boolean {
+        val wasThere = if (playlistId == null) get(track.id) != null else track.id in playlist(playlistId)?.trackIds.orEmpty()
+        mutate { list -> if (list.any { it.id == track.id }) list else list + track }
+        if (playlistId != null) setMember(playlistId, track.id, true)
+        return !wasThere
+    }
+
     @Synchronized
     fun remove(id: String) {
         mutate { list -> list.filter { it.id != id } }

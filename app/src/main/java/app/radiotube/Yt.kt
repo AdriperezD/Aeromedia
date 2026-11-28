@@ -29,6 +29,7 @@ object Yt {
 
     private const val TAG = "RadioTube"
     private const val PLAYLIST_LIMIT = 300
+    private const val SEARCH_LIMIT = 20
 
     // Downloads need a plain file; a six-hour ambience mix is a few hundred MB, hence the generous timeout.
     private const val DOWNLOAD_FORMAT =
@@ -177,7 +178,31 @@ object Yt {
         }
     }
 
-    /** The videos of a flat playlist, skipping placeholders for deleted and private ones. */
+    /**
+     * Blocking. Asks YouTube for videos matching [query], the way its own search box does, and returns them
+     * with title, channel and duration. Like a playlist import it reads only the results page, so it takes a
+     * couple of seconds rather than one extraction per video.
+     */
+    @Throws(IOException::class)
+    fun search(query: String): List<Track> {
+        if (!ready.await(3, TimeUnit.MINUTES)) throw IOException("El motor todavía se está preparando; prueba en un momento.")
+        initError?.let { throw IOException(it) }
+        val out = run(
+            listOf(
+                "--flat-playlist", "--dump-single-json", "--no-warnings", "--socket-timeout", "15",
+                "ytsearch$SEARCH_LIMIT:${query.trim()}",
+            ),
+            timeoutSeconds = 60,
+        )
+        val json = try {
+            JSONObject(out.lineSequence().last { it.startsWith("{") })
+        } catch (e: Exception) {
+            throw IOException("YouTube no devolvió resultados.")
+        }
+        return entries(json)
+    }
+
+    /** The videos of a flat playlist or search result, skipping placeholders for deleted and private ones. */
     private fun entries(json: JSONObject): List<Track> {
         val entries = json.optJSONArray("entries") ?: return emptyList()
         val found = ArrayList<Track>()
