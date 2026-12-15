@@ -136,7 +136,9 @@ class PlayerUi {
         Library.context = list
         val index = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         val queued = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }
-        if (queued == queue.map { it.id }) c.seekTo(index, start) else c.setMediaItems(queue.map(Items::build), index, start)
+        // With shuffle on, reload even the same list: that draws a new order starting at the tapped track.
+        if (queued == queue.map { it.id } && !c.shuffleModeEnabled) c.seekTo(index, start)
+        else c.setMediaItems(queue.map(Items::build), index, start)
         c.prepare()
         c.play()
     }

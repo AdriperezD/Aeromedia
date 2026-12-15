@@ -76,7 +76,7 @@ class PlaybackService : MediaSessionService() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, player).setCallback(callback).setSessionActivity(open).build()
+        session = MediaSession.Builder(this, ShufflingPlayer(player)).setCallback(callback).setSessionActivity(open).build()
 
         scope.launch { Library.tracks.collect { sync() } }
         scope.launch { Library.playlists.collect { sync() } }

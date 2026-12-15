@@ -51,6 +51,7 @@ android {
     buildFeatures { compose = true }
     // yt-dlp's Python and QuickJS ship as native libs that must be extracted to disk to be executed.
     packaging { jniLibs { useLegacyPackaging = true } }
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 dependencies {
@@ -68,4 +69,8 @@ dependencies {
 
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.18")
+    testImplementation("androidx.test:core:1.6.1")
 }
