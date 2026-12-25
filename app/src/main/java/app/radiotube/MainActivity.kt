@@ -313,6 +313,7 @@ fun RadioTubeScreen(ui: PlayerUi) {
     val error by Bus.error.collectAsState()
     val notice by Bus.notice.collectAsState()
     val downloads by Downloads.progress.collectAsState()
+    val copying by MusicFolder.pending.collectAsState()
     var downloading by remember { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -368,7 +369,13 @@ fun RadioTubeScreen(ui: PlayerUi) {
         // With edge-to-edge drawing the keyboard covers the screen instead of shrinking it, so make room by hand.
         Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                Header(status ?: if (downloads.isEmpty()) null else "Descargando · quedan ${downloads.size}")
+                Header(
+                    status ?: when {
+                        downloads.isNotEmpty() -> "Descargando · quedan ${downloads.size}"
+                        copying > 0 -> "Copiando a Música · quedan $copying"
+                        else -> null
+                    }
+                )
                 // While searching the player steps aside so the results have room; the playing row still shows it.
                 if (!searching) {
                     NowPlaying(ui, tracks.firstOrNull { it.id == ui.currentId }, error, hasTracks = tracks.isNotEmpty())
@@ -786,6 +793,12 @@ private fun EditDialog(track: Track, playlists: List<Playlist>, download: Int?, 
             }
         }
         Spacer(Modifier.height(16.dp))
+        if (track.file != null && MusicFolder.supported) {
+            AeroPill("Copiar a la carpeta Música", OrbGreen, modifier = Modifier.fillMaxWidth(), onClick = {
+                MusicFolder.copy(listOf(track.id)); onDismiss()
+            })
+            Spacer(Modifier.height(10.dp))
+        }
         when {
             download != null -> AeroPill("Cancelar descarga", OrbGlass, modifier = Modifier.fillMaxWidth(), onClick = {
                 Downloads.cancel(listOf(track.id)); onDismiss()
@@ -841,6 +854,12 @@ private fun DownloadDialog(listName: String, tracks: List<Track>, downloads: Map
                 AeroPill("Cancelar las descargas en curso", OrbGlass, modifier = Modifier.fillMaxWidth(), onClick = {
                     Downloads.cancel(busy.map { it.id }); onDismiss()
                 })
+            }
+            if (saved.isNotEmpty() && MusicFolder.supported) {
+                AeroPill(
+                    if (saved.size == 1) "Copiar 1 pista a Música" else "Copiar ${saved.size} pistas a Música", OrbBlue,
+                    modifier = Modifier.fillMaxWidth(), onClick = { MusicFolder.copy(saved.map { it.id }); onDismiss() },
+                )
             }
             if (saved.isNotEmpty()) {
                 AeroPill("Borrar las descargas de esta lista", OrbRed, modifier = Modifier.fillMaxWidth(), onClick = {

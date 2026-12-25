@@ -19,6 +19,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Library.init(this)
+        MusicFolder.init(this)
         Yt.init(this)
     }
 }
@@ -35,6 +36,8 @@ data class Track(
     val custom: Boolean = false,
     /** Name of the downloaded audio file in [Library.audioDir], when the track is saved for offline use. */
     val file: String? = null,
+    /** Content URI of the copy made in the phone's Music folder, if any. The user may have deleted it since. */
+    val music: String? = null,
 ) {
     val url get() = "https://www.youtube.com/watch?v=$id"
     val thumb get() = "https://i.ytimg.com/vi/$id/mqdefault.jpg"
@@ -121,6 +124,7 @@ object Library {
                     hls = o.optBoolean("hls"),
                     custom = o.optBoolean("custom"),
                     file = o.optString("file").ifEmpty { null },
+                    music = o.optString("music").ifEmpty { null },
                 )
             }
             val saved = root.optJSONArray("playlists") ?: JSONArray()
@@ -199,6 +203,8 @@ object Library {
     fun audioFile(track: Track): File? = track.file?.let { File(audioDir, it) }?.takeIf { it.isFile }
 
     fun setFile(id: String, name: String?) = edit(id) { it.copy(file = name) }
+
+    fun setMusic(id: String, uri: String) = edit(id) { it.copy(music = uri) }
 
     /** Frees the space; the track stays in the library and streams again. */
     fun removeDownload(id: String) {
@@ -310,6 +316,7 @@ object Library {
                         .put("id", t.id).put("title", t.title).put("artist", t.artist)
                         .put("duration", t.durationMs)
                         .put("live", t.live).put("hls", t.hls).put("custom", t.custom).put("file", t.file ?: "")
+                        .put("music", t.music ?: "")
                 )
             }
             val listArray = JSONArray()
