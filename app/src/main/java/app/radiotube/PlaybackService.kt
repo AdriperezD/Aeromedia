@@ -44,6 +44,11 @@ class PlaybackService : MediaSessionService() {
             if (uri.scheme != Items.SCHEME) return@Factory spec
             val id = uri.lastPathSegment.orEmpty()
             val track = Library.get(id)
+            if (track?.local != null) {
+                val song = Uri.parse(track.local)
+                LocalMusic.requireReadable(this, song)
+                return@Factory spec.buildUpon().setUri(song).build()
+            }
             if (track?.file != null) {
                 // Downloaded: play the file, no network and no yt-dlp.
                 val local = Library.audioFile(track)

@@ -38,10 +38,18 @@ data class Track(
     val file: String? = null,
     /** Content URI of the copy made in the phone's Music folder, if any. The user may have deleted it since. */
     val music: String? = null,
+    /** Content URI of the phone's own music file, for a track imported from there instead of YouTube. */
+    val local: String? = null,
 ) {
     val url get() = "https://www.youtube.com/watch?v=$id"
-    val thumb get() = "https://i.ytimg.com/vi/$id/mqdefault.jpg"
-    val thumbLarge get() = "https://i.ytimg.com/vi/$id/hq720.jpg"
+    val thumb get() = cover ?: "https://i.ytimg.com/vi/$id/mqdefault.jpg"
+    val thumbLarge get() = cover ?: "https://i.ytimg.com/vi/$id/hq720.jpg"
+
+    /** Android serves the cover embedded in a music file next to the file itself. */
+    private val cover get() = local?.let { "$it/albumart" }
+
+    /** Where the track comes from, shown when its artist is unknown. */
+    val origin get() = if (local != null) "Música del móvil" else "YouTube"
 }
 
 /** A named list of saved tracks. [source] is the YouTube playlist it was imported from, if any. */
@@ -69,7 +77,7 @@ object Items {
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(t.title)
-                    .setArtist(t.artist.ifEmpty { "YouTube" })
+                    .setArtist(t.artist.ifEmpty { t.origin })
                     .setArtworkUri(Uri.parse(t.thumb))
                     .build()
             )
@@ -125,6 +133,7 @@ object Library {
                     custom = o.optBoolean("custom"),
                     file = o.optString("file").ifEmpty { null },
                     music = o.optString("music").ifEmpty { null },
+                    local = o.optString("local").ifEmpty { null },
                 )
             }
             val saved = root.optJSONArray("playlists") ?: JSONArray()
@@ -183,9 +192,20 @@ object Library {
     @Synchronized
     fun addFound(track: Track, playlistId: String? = null): Boolean {
         val wasThere = if (playlistId == null) get(track.id) != null else track.id in playlist(playlistId)?.trackIds.orEmpty()
-        mutate { list -> if (list.any { it.id == track.id }) list else list + track }
-        if (playlistId != null) setMember(playlistId, track.id, true)
+        addAll(listOf(track), playlistId)
         return !wasThere
+    }
+
+    /** Saves the [found] tracks that are not in the library yet, and puts all of them in [playlistId] when given. */
+    @Synchronized
+    fun addAll(found: List<Track>, playlistId: String? = null) {
+        mutate { list ->
+            val known = list.mapTo(HashSet()) { it.id }
+            list + found.filter { known.add(it.id) }
+        }
+        if (playlistId == null) return
+        val ids = found.map { it.id }
+        mutateLists { all -> all.map { if (it.id == playlistId) it.copy(trackIds = (it.trackIds + ids).distinct()) else it } }
     }
 
     @Synchronized
@@ -265,7 +285,7 @@ object Library {
      */
     @Synchronized
     fun importPlaylist(source: String, name: String, found: List<Track>): Int {
-        mutate { list -> list + found.filter { f -> list.none { it.id == f.id } }.distinctBy { it.id } }
+        addAll(found)
         val ids = found.map { it.id }.distinct()
         mutateLists { all ->
             if (all.any { it.source == source }) {
@@ -316,7 +336,7 @@ object Library {
                         .put("id", t.id).put("title", t.title).put("artist", t.artist)
                         .put("duration", t.durationMs)
                         .put("live", t.live).put("hls", t.hls).put("custom", t.custom).put("file", t.file ?: "")
-                        .put("music", t.music ?: "")
+                        .put("music", t.music ?: "").put("local", t.local ?: "")
                 )
             }
             val listArray = JSONArray()

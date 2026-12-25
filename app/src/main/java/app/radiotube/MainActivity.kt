@@ -8,16 +8,22 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.os.Build
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Base64
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +37,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,6 +50,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -218,7 +228,7 @@ class MainActivity : ComponentActivity() {
         }
         if (savedInstanceState == null) {
             handleShare(intent)
-            Library.lastPlayed?.let { Yt.prefetch(it.id) }
+            Library.lastPlayed?.takeIf { it.local == null }?.let { Yt.prefetch(it.id) }
         }
         setContent { RadioTubeScreen(ui) }
     }
@@ -317,6 +327,7 @@ fun RadioTubeScreen(ui: PlayerUi) {
     var downloading by remember { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<String?>(null) }
     var creatingList by remember { mutableStateOf(false) }
     var editingListId by remember { mutableStateOf<String?>(null) }
@@ -464,7 +475,7 @@ fun RadioTubeScreen(ui: PlayerUi) {
                     }
                     tracks.isEmpty() -> EmptyNote(
                         "Tu biblioteca está vacía",
-                        "Pega un enlace con el botón verde, o en YouTube pulsa Compartir y elige Aeromedia.",
+                        "Con el botón verde pega un enlace o importa la música del móvil. También puedes pulsar Compartir en YouTube y elegir Aeromedia.",
                     )
                     shown.isEmpty() -> EmptyNote(
                         "Esta lista está vacía",
@@ -498,7 +509,8 @@ fun RadioTubeScreen(ui: PlayerUi) {
         ) { GlyphIcon(Glyph.Plus, 26.dp) }
     }
 
-    if (adding) AddDialog(selected, onDismiss = { adding = false })
+    if (adding) AddDialog(selected, onDismiss = { adding = false }, onImport = { adding = false; importing = true })
+    if (importing) ImportDialog(selected, tracks, onDismiss = { importing = false })
     tracks.firstOrNull { it.id == editingId }?.let { track -> EditDialog(track, playlists, downloads[track.id], onDismiss = { editingId = null }) }
     if (downloading) DownloadDialog(selected?.name ?: "Todas", shown, downloads, onDismiss = { downloading = false })
     if (creatingList) PlaylistDialog(null, onDismiss = { creatingList = false }, onCreated = { selectedId = it })
@@ -536,9 +548,9 @@ private fun NowPlaying(ui: PlayerUi, track: Track?, error: String?, hasTracks: B
                 Spacer(Modifier.height(2.dp))
                 val line = when {
                     error != null -> error
-                    track == null -> if (hasTracks) "Toca una pista para empezar" else "Añade tu primer enlace con el botón verde"
+                    track == null -> if (hasTracks) "Toca una pista para empezar" else "Añade tu primera pista con el botón verde"
                     ui.buffering -> "Sintonizando…"
-                    else -> track.artist.ifEmpty { "YouTube" }
+                    else -> track.artist.ifEmpty { track.origin }
                 }
                 Text(
                     line, color = if (error != null) Aero.Danger else Aero.Sub, fontSize = 13.sp, lineHeight = 17.sp,
@@ -580,6 +592,9 @@ private fun NowPlaying(ui: PlayerUi, track: Track?, error: String?, hasTracks: B
     }
 }
 
+/** Behind every cover; it is all there is to see when a track has none. */
+private val COVER_SKY = Brush.verticalGradient(listOf(Color(0xFF8FDCFF), Color(0xFF1479D6)))
+
 /** Cover art under glass: white rim plus a diagonal reflection. */
 @Composable
 private fun Artwork(track: Track?, modifier: Modifier = Modifier) {
@@ -588,7 +603,7 @@ private fun Artwork(track: Track?, modifier: Modifier = Modifier) {
         modifier
             .clip(shape)
             .drawWithContent {
-                drawRect(Brush.verticalGradient(listOf(Color(0xFF8FDCFF), Color(0xFF1479D6))))
+                drawRect(COVER_SKY)
                 drawContent()
                 drawRect(
                     Brush.linearGradient(
@@ -631,7 +646,7 @@ private fun TrackRow(
         val thumb = RoundedCornerShape(13.dp)
         AsyncImage(
             model = track.thumb, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.height(50.dp).aspectRatio(16f / 9f).clip(thumb).border(1.5.dp, Color.White.copy(alpha = 0.95f), thumb),
+            modifier = Modifier.height(50.dp).aspectRatio(16f / 9f).clip(thumb).background(COVER_SKY).border(1.5.dp, Color.White.copy(alpha = 0.95f), thumb),
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -643,7 +658,7 @@ private fun TrackRow(
                     track.durationMs > 0 -> add(clock(track.durationMs))
                 }
                 if (badge != null) add(badge)
-            }.joinToString(" · ").ifEmpty { "YouTube" }.let {
+            }.joinToString(" · ").ifEmpty { track.origin }.let {
                 when (download) {
                     null -> it
                     Downloads.QUEUED -> "En cola para descargar"
@@ -747,12 +762,12 @@ private fun clipboardText(context: Context): String {
 }
 
 @Composable
-private fun AddDialog(into: Playlist?, onDismiss: () -> Unit) {
+private fun AddDialog(into: Playlist?, onDismiss: () -> Unit, onImport: () -> Unit) {
     val context = LocalContext.current
     var link by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var invalid by remember { mutableStateOf(false) }
-    AeroDialog(if (into == null) "Añadir de YouTube" else "Añadir a ${into.name}", onDismiss) {
+    AeroDialog(if (into == null) "Añadir música" else "Añadir a ${into.name}", onDismiss) {
         Spacer(Modifier.height(14.dp))
         AeroField(link, { link = it; invalid = false }, "Enlace de vídeo o de playlist", singleLine = false)
         Spacer(Modifier.height(10.dp))
@@ -770,6 +785,96 @@ private fun AddDialog(into: Playlist?, onDismiss: () -> Unit) {
             AeroPill("Añadir", OrbGreen, modifier = Modifier.weight(1f), onClick = {
                 if (addLinks(link, name, into?.id) == null) invalid = true else onDismiss()
             })
+        }
+        Spacer(Modifier.height(10.dp))
+        AeroPill("Importar música del móvil", OrbBlue, modifier = Modifier.fillMaxWidth(), onClick = onImport)
+    }
+}
+
+/** Picks songs from the phone's own music and saves them in the library, and in [into] too when a list is open. */
+@Composable
+private fun ImportDialog(into: Playlist?, library: List<Track>, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(LocalMusic.allowed(context)) }
+    var refused by remember { mutableStateOf(false) }
+    var songs by remember { mutableStateOf<List<Track>?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var chosen by remember { mutableStateOf(emptySet<String>()) }
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it; refused = !it }
+    LaunchedEffect(allowed) {
+        if (!allowed) {
+            request.launch(LocalMusic.PERMISSION)
+            return@LaunchedEffect
+        }
+        val already = into?.trackIds?.toSet() ?: library.mapTo(HashSet()) { it.id }
+        withContext(Dispatchers.IO) { runCatching { LocalMusic.importable(LocalMusic.songs(context), library, already) } }
+            .onSuccess { songs = it }
+            .onFailure { problem = "No se pudo leer la música del móvil: ${it.message}" }
+    }
+    AeroDialog("Música del móvil", onDismiss) {
+        Spacer(Modifier.height(10.dp))
+        val found = songs
+        val note = when {
+            refused -> "Para importar tus canciones, Aeromedia necesita permiso para leer la música del móvil. Puedes dárselo en los ajustes, en Permisos."
+            problem != null -> problem
+            found == null -> "Buscando canciones…"
+            found.isEmpty() -> "No hay canciones nuevas que importar."
+            else -> null
+        }
+        if (note != null) Text(note, color = Aero.Sub, fontSize = 14.sp, lineHeight = 19.sp)
+        if (refused) {
+            Spacer(Modifier.height(16.dp))
+            AeroPill("Abrir los ajustes", OrbBlue, modifier = Modifier.fillMaxWidth(), onClick = {
+                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                onDismiss()
+            })
+        }
+        if (found.isNullOrEmpty()) return@AeroDialog
+        val all = chosen.size == found.size
+        AeroChip(
+            if (all) "Desmarcar todas" else "Marcar todas · ${found.size}", all, active = OrbGreen,
+            onClick = { chosen = if (all) emptySet() else found.mapTo(HashSet()) { it.id } },
+        )
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(Modifier.heightIn(max = 340.dp)) {
+            items(found, key = { it.id }) { song ->
+                SongRow(song, song.id in chosen, onChange = { chosen = if (it) chosen + song.id else chosen - song.id })
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        AeroPill(
+            when (chosen.size) {
+                0 -> "Marca las que quieras importar"
+                1 -> "Importar 1 canción"
+                else -> "Importar ${chosen.size} canciones"
+            },
+            if (chosen.isEmpty()) OrbGlass else OrbGreen, modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                if (chosen.isEmpty()) return@AeroPill
+                Library.addAll(found.filter { it.id in chosen }, into?.id)
+                val where = if (into == null) "a tu biblioteca" else "a «${into.name}»"
+                Bus.notice.value = if (chosen.size == 1) "1 canción añadida $where" else "${chosen.size} canciones añadidas $where"
+                onDismiss()
+            },
+        )
+    }
+}
+
+@Composable
+private fun SongRow(song: Track, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange).padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The whole row is the switch, so the box itself takes no taps.
+        Checkbox(checked, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = Color(0xFF3FA516), uncheckedColor = Aero.Sub))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(song.title, color = Aero.Navy, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOf(song.artist, clock(song.durationMs)).filter { it.isNotEmpty() }.joinToString(" · "),
+                color = Aero.Sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -806,7 +911,7 @@ private fun EditDialog(track: Track, playlists: List<Playlist>, download: Int?, 
             track.file != null -> AeroPill("Borrar descarga · ${megabytes(listOf(track))}", OrbGlass, modifier = Modifier.fillMaxWidth(), onClick = {
                 Library.removeDownload(track.id); onDismiss()
             })
-            !track.live -> AeroPill("Descargar para oír sin conexión", OrbGreen, modifier = Modifier.fillMaxWidth(), onClick = {
+            track.local == null && !track.live -> AeroPill("Descargar para oír sin conexión", OrbGreen, modifier = Modifier.fillMaxWidth(), onClick = {
                 Downloads.start(listOf(track.id)); onDismiss()
             })
         }
@@ -830,14 +935,17 @@ private fun megabytes(tracks: List<Track>): String {
 @Composable
 private fun DownloadDialog(listName: String, tracks: List<Track>, downloads: Map<String, Int>, onDismiss: () -> Unit) {
     val saved = tracks.filter { it.file != null }
+    // Tracks imported from the phone are already there: nothing to download or to free up.
+    val imported = tracks.count { it.local != null }
     val busy = tracks.filter { it.id in downloads }
-    val pending = tracks.filter { it.file == null && !it.live && it.id !in downloads }
+    val pending = tracks.filter { it.file == null && it.local == null && !it.live && it.id !in downloads }
     AeroDialog("Descargas · $listName", onDismiss) {
         Spacer(Modifier.height(10.dp))
         Text(
-            buildList {
-                add("${saved.size} de ${tracks.size} pistas guardadas en el móvil" + if (saved.isEmpty()) "." else " (${megabytes(saved)}).")
+            if (imported == tracks.size) "Toda esta música ya está en el móvil: no hay nada que descargar." else buildList {
+                add("${saved.size} de ${tracks.size - imported} pistas de YouTube guardadas en el móvil" + if (saved.isEmpty()) "." else " (${megabytes(saved)}).")
                 if (busy.isNotEmpty()) add("${busy.size} descargándose.")
+                if (imported > 0) add(if (imported == 1) "1 más es música del móvil." else "$imported más son música del móvil.")
                 add("Las descargadas suenan sin conexión; los directos no se pueden descargar.")
             }.joinToString(" "),
             color = Aero.Sub, fontSize = 14.sp, lineHeight = 19.sp,

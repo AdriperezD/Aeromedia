@@ -23,7 +23,7 @@ object Downloads {
     fun start(ids: List<String>) {
         val fresh = ids.distinct().filter { id ->
             val track = Library.get(id)
-            track != null && !track.live && track.file == null && id !in progress.value
+            track != null && track.local == null && !track.live && track.file == null && id !in progress.value
         }
         if (fresh.isEmpty()) return
         cancelled.removeAll(fresh.toSet())
