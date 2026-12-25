@@ -31,6 +31,8 @@ y reproduce el audio en segundo plano.
 | **Playlists** | Crea tus propias listas y mete o saca pistas de ellas. Al reproducir desde una lista, la cola es solo esa lista. |
 | **Importar de YouTube** | Comparte o pega el enlace de una playlist y se guarda entera como lista (hasta 300 vídeos). Más tarde puede traer lo nuevo. |
 | **Descargas** | Guarda el audio en el móvil, pista a pista o una lista completa, para oírlo sin conexión. |
+| **Copiar a Música** | Copia las pistas descargadas a la carpeta `Música/Aeromedia` para oírlas con cualquier otra app (Android 10 o superior). |
+| **Música del móvil** | Importa las canciones que ya tienes en el teléfono. Suenan desde su archivo original, que no se copia ni se modifica. |
 | **Directos** | Las emisiones en directo se reproducen marcadas como `EN DIRECTO`. |
 | **Controles** | Anterior, siguiente, repetir (lista o pista), aleatorio y barra para saltar dentro de la pista. |
 
@@ -41,6 +43,7 @@ y reproduce el audio en segundo plano.
 - Botón verde `+` → **Pegar** → **Añadir**. El nombre es opcional; si no lo pones se usa el título del vídeo.
 - Desde la app de YouTube: **Compartir → Aeromedia**. No hace falta copiar nada.
 - Si pegas el enlace de una playlist, se importa como lista.
+- Botón verde `+` → **Importar música del móvil**: marca las canciones y pulsa **Importar**. La primera vez Android pide permiso para leer la música.
 
 **Reproducir**
 
@@ -66,6 +69,7 @@ y reproduce el audio en segundo plano.
 - Una pista: mantenla pulsada → **Descargar para oír sin conexión**.
 - Una lista entera: el botón redondo con la flecha, junto al contador.
 - Las pistas descargadas llevan una flecha verde y suenan sin red.
+- Para copiarlas a la carpeta Música: mantén pulsada una pista descargada → **Copiar a la carpeta Música**, o usa el botón de descargas para copiar la lista entera.
 
 <div align="center">
 <img src="docs/editar-pista.png" alt="Diálogo de una pista" width="300">
